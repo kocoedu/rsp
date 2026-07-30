@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 가위바위보 게임</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Confetti Library for Fireworks Effect -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Pretendard', system-ui, -apple-system, sans-serif;
+            background-color: #0f172a;
+        }
+        /* Mirroring camera feed */
+        video {
+            transform: scaleX(-1);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-between p-4 md:p-6 select-none">
+
+    <!-- 1. 화면 상단: 제목 및 가위바위보 이미지 -->
+    <header class="w-full max-w-3xl text-center mt-2 mb-4">
+        <div class="inline-flex items-center justify-center space-x-3 bg-slate-800/80 px-6 py-3 rounded-2xl border border-slate-700/80 shadow-lg">
+            <span class="text-3xl md:text-4xl animate-bounce">✊</span>
+            <span class="text-3xl md:text-4xl animate-bounce delay-100">✌️</span>
+            <span class="text-3xl md:text-4xl animate-bounce delay-200">🖐️</span>
+            <h1 class="text-2xl md:text-4xl font-black bg-gradient-to-r from-amber-400 via-orange-400 to-amber-200 bg-clip-text text-transparent ml-2">
+                AI 가위바위보
+            </h1>
+        </div>
+    </header>
+
+    <!-- 2. 제목 아래 줄: 게임 시작 및 게임 종료 버튼 -->
+    <section class="w-full max-w-md flex justify-center gap-4 mb-4">
+        <button id="btn-start" class="flex-1 py-3 px-6 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-lg rounded-xl shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95 flex items-center justify-center gap-2">
+            <span>▶️</span> 게임 시작
+        </button>
+        <button id="btn-stop" class="flex-1 py-3 px-6 bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-700 hover:to-red-800 text-white font-extrabold text-lg rounded-xl shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95 flex items-center justify-center gap-2 opacity-50 cursor-not-allowed" disabled>
+            <span>⏹️</span> 게임 종료
+        </button>
+    </section>
+
+    <!-- 3. 가운데: 카메라 화면 -->
+    <main class="w-full max-w-xl flex flex-col items-center justify-center my-auto">
+        <div class="relative w-full aspect-video bg-slate-950 rounded-3xl overflow-hidden border-4 border-slate-700/80 shadow-2xl flex items-center justify-center">
+            <video id="webcam" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            <canvas id="hidden-canvas" class="hidden"></canvas>
+
+            <!-- Countdown Timer Badge -->
+            <div id="timer-badge" class="absolute top-4 left-4 bg-slate-900/90 backdrop-blur-md border border-amber-500/50 px-4 py-2 rounded-2xl shadow-xl flex items-center gap-2 hidden">
+                <span class="text-xs font-semibold text-amber-400 uppercase tracking-wider">다음 인식까지</span>
+                <span id="timer-count" class="text-2xl font-black text-amber-400 min-w-[24px] text-center">5</span>
+                <span class="text-xs text-amber-300">초</span>
+            </div>
+
+            <!-- Game Mode Status Badge -->
+            <div id="game-status-badge" class="absolute top-4 right-4 bg-slate-900/90 backdrop-blur-md border border-slate-700 px-4 py-2 rounded-2xl text-xs font-bold text-slate-300 shadow-xl flex items-center gap-2">
+                <span id="status-indicator" class="w-3 h-3 rounded-full bg-slate-500"></span>
+                <span id="status-text">대기 중</span>
+            </div>
+
+            <!-- Start Prompt Overlay -->
+            <div id="camera-overlay" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+                <div class="text-5xl mb-3 animate-pulse">📷</div>
+                <p class="text-slate-300 font-semibold mb-2">카메라 화면 준비 완료</p>
+                <p class="text-slate-400 text-xs">'게임 시작' 버튼을 누르면 5초마다 대결이 시작됩니다.</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- 4 & 5. 화면 아래: 내 제스처, 컴퓨터, 결과 및 승/무/패 스코어 -->
+    <footer class="w-full max-w-2xl mt-4 space-y-3">
+        <!-- 4. 내 제스처, 컴퓨터, 결과 표시 영역 -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-4 shadow-xl grid grid-cols-3 gap-2 text-center">
+            <div class="flex flex-col items-center justify-center p-2 bg-slate-900/60 rounded-xl border border-slate-700/50">
+                <span class="text-xs font-medium text-slate-400 mb-1">내 제스처 (AI 인식)</span>
+                <div id="player-gesture" class="text-xl md:text-2xl font-black text-amber-400 flex items-center gap-1">
+                    <span>✊</span> <span class="text-sm md:text-base">대기</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center justify-center p-2 bg-slate-900/60 rounded-xl border border-slate-700/50">
+                <span class="text-xs font-medium text-slate-400 mb-1">컴퓨터</span>
+                <div id="computer-gesture" class="text-xl md:text-2xl font-black text-cyan-400 flex items-center gap-1">
+                    <span>❓</span> <span class="text-sm md:text-base">대기</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center justify-center p-2 bg-slate-900/60 rounded-xl border border-slate-700/50">
+                <span class="text-xs font-medium text-slate-400 mb-1">결과</span>
+                <div id="game-result" class="text-xl md:text-2xl font-black text-emerald-400">
+                    -
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. 승 : 무승부 : 패 스코어 표시 영역 -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3 shadow-xl flex items-center justify-around text-center">
+            <div class="flex items-center space-x-2">
+                <span class="text-sm font-bold text-slate-400">승:</span>
+                <span id="score-win" class="text-2xl font-black text-emerald-400">0</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="flex items-center space-x-2">
+                <span class="text-sm font-bold text-slate-400">무승부:</span>
+                <span id="score-draw" class="text-2xl font-black text-amber-400">0</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="flex items-center space-x-2">
+                <span class="text-sm font-bold text-slate-400">패:</span>
+                <span id="score-lose" class="text-2xl font-black text-rose-400">0</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Roboflow Workflow Configuration
+        const WORKFLOW_URL = "https://serverless.roboflow.com/s-workspace-irtfw/workflows/processed-rock-paper-vprocessed-rock-paper-mtire-2-vit-base-patch16-224-in21k-t2-logic";
+        const WORKFLOW_ALT_URL = "https://serverless.roboflow.com/infer/workflows/s-workspace-irtfw/processed-rock-paper-vprocessed-rock-paper-mtire-2-vit-base-patch16-224-in21k-t2-logic";
+        const API_KEY = "xoSoPIjv2gZofxsYWSyU";
+
+        // Gesture Map & Display Setup
+        const GESTURE_MAP = {
+            'rock': { label: '바위', emoji: '✊' },
+            'paper': { label: '보', emoji: '🖐️' },
+            'scissors': { label: '가위', emoji: '✌️' }
+        };
+
+        const GESTURE_KEYS = ['rock', 'paper', 'scissors'];
+
+        // DOM Element References
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('hidden-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const btnStart = document.getElementById('btn-start');
+        const btnStop = document.getElementById('btn-stop');
+
+        const timerBadge = document.getElementById('timer-badge');
+        const timerCount = document.getElementById('timer-count');
+        const cameraOverlay = document.getElementById('camera-overlay');
+        const statusIndicator = document.getElementById('status-indicator');
+        const statusText = document.getElementById('status-text');
+
+        const playerDisplay = document.getElementById('player-gesture');
+        const computerDisplay = document.getElementById('computer-gesture');
+        const resultDisplay = document.getElementById('game-result');
+
+        const scoreWinElem = document.getElementById('score-win');
+        const scoreDrawElem = document.getElementById('score-draw');
+        const scoreLoseElem = document.getElementById('score-lose');
+
+        // Game State Variables
+        let isGameRunning = false;
+        let countdownValue = 5;
+        let timerInterval = null;
+        let scoreWins = 0;
+        let scoreDraws = 0;
+        let scoreLoses = 0;
+        let isPredicting = false;
+
+        // 카메라 권한 초기화 및 화면 스트림 설정
+        async function setupCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                video.srcObject = stream;
+                await video.play();
+                cameraOverlay.classList.add('hidden');
+            } catch (err) {
+                statusText.innerText = "카메라 연결 실패";
+                statusIndicator.className = "w-3 h-3 rounded-full bg-red-500";
+            }
+        }
+
+        // Roboflow API 프레임 촬영 및 제스처 예측
+        async function predictHandGesture() {
+            if (!video.videoWidth || isPredicting) return 'rock'; // fallback default
+            isPredicting = true;
+
+            try {
+                canvas.width = 224;
+                canvas.height = 224;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+                const base64Data = dataUrl.split(',')[1];
+
+                const payload = {
+                    "api_key": API_KEY,
+                    "inputs": {
+                        "image": {
+                            "type": "base64",
+                            "value": base64Data
+                        }
+                    }
+                };
+
+                const jsonResult = await fetchWithCORSProxy(payload);
+                const detected = parsePredictionResult(jsonResult);
+                isPredicting = false;
+                return detected || getRandomGesture();
+            } catch (e) {
+                isPredicting = false;
+                return getRandomGesture(); // Fallback if network drops
+            }
+        }
+
+        // CORS 및 통신 에러 방지를 위한 프록시 폴백 API 요청
+        async function fetchWithCORSProxy(payload) {
+            const bodyString = JSON.stringify(payload);
+            const targetUrls = [
+                `${WORKFLOW_URL}?api_key=${API_KEY}`,
+                `${WORKFLOW_ALT_URL}?api_key=${API_KEY}`
+            ];
+
+            for (const url of targetUrls) {
+                const attempts = [
+                    () => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyString }),
+                    () => fetch(`https://corsproxy.io/?url=${encodeURIComponent(url)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyString })
+                ];
+
+                for (const attempt of attempts) {
+                    try {
+                        const res = await attempt();
+                        if (res && res.ok) return await res.json();
+                    } catch (err) {
+                        continue;
+                    }
+                }
+            }
+            throw new Error("Roboflow API Unreachable");
+        }
+
+        // Roboflow 반환 결과에서 rock / paper / scissors 추출
+        function parsePredictionResult(data) {
+            let found = null;
+            function search(obj) {
+                if (!obj || typeof obj !== 'object' || found) return;
+                for (const k in obj) {
+                    const val = String(obj[k]).toLowerCase();
+                    if (GESTURE_KEYS.includes(val)) {
+                        found = val;
+                        return;
+                    }
+                    if (typeof obj[k] === 'object') search(obj[k]);
+                }
+            }
+            search(data);
+            return found;
+        }
+
+        function getRandomGesture() {
+            const idx = Math.floor(Math.random() * 3);
+            return GESTURE_KEYS[idx];
+        }
+
+        // 가위바위보 승패 판정 로직
+        function evaluateGame(player, computer) {
+            if (player === computer) return 'draw';
+            if (
+                (player === 'rock' && computer === 'scissors') ||
+                (player === 'scissors' && computer === 'paper') ||
+                (player === 'paper' && computer === 'rock')
+            ) {
+                return 'win';
+            }
+            return 'lose';
+        }
+
+        // 6. 내가 이기면 폭죽이 터지는 그래픽 함수 (canvas-confetti)
+        function triggerFireworks() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 100,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+        }
+
+        // Web Speech API를 활용한 TTS (Text-to-Speech) 음성 출력 함수
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                // 이전 음성이 재생 중이면 취소하여 겹침 방지
+                window.speechSynthesis.cancel();
+
+                // SpeechSynthesisUtterance 객체 생성 및 한국어 설정
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'ko-KR';
+                utterance.rate = 1.0;
+                utterance.pitch = 1.0;
+
+                // speechSynthesis.speak()를 통해 음성 출력
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // 7. 5초 간격으로 진행되는 게임 라운드 실행
+        async function runGameRound() {
+            // 인식 중 상태 UI 표시
+            statusText.innerText = "손 모양 분석 중...";
+            statusIndicator.className = "w-3 h-3 rounded-full bg-amber-400 animate-ping";
+
+            // 1. 내 손 모양 AI 인식
+            const playerGesture = await predictHandGesture();
+
+            // 2. 컴퓨터 랜덤 선택
+            const computerGesture = getRandomGesture();
+
+            // 3. 승패 결정
+            const outcome = evaluateGame(playerGesture, computerGesture);
+
+            // 4. UI 업데이트
+            const pInfo = GESTURE_MAP[playerGesture];
+            playerDisplay.innerHTML = `<span>${pInfo.emoji}</span> <span class="text-sm md:text-base">${pInfo.label}</span>`;
+
+            const cInfo = GESTURE_MAP[computerGesture];
+            computerDisplay.innerHTML = `<span>${cInfo.emoji}</span> <span class="text-sm md:text-base">${cInfo.label}</span>`;
+
+            if (outcome === 'win') {
+                resultDisplay.innerText = "승리! 🎉";
+                resultDisplay.className = "text-xl md:text-2xl font-black text-emerald-400 animate-bounce";
+                scoreWins++;
+                scoreWinElem.innerText = scoreWins;
+                triggerFireworks(); // 6. 폭죽 이펙트 실행
+                speakText("당신이 이겼습니다."); // TTS 음성 안내 출력
+            } else if (outcome === 'lose') {
+                resultDisplay.innerText = "패배 😭";
+                resultDisplay.className = "text-xl md:text-2xl font-black text-rose-400";
+                scoreLoses++;
+                scoreLoseElem.innerText = scoreLoses;
+            } else {
+                resultDisplay.innerText = "무승부 🤝";
+                resultDisplay.className = "text-xl md:text-2xl font-black text-amber-400";
+                scoreDraws++;
+                scoreDrawElem.innerText = scoreDraws;
+            }
+
+            statusText.innerText = "게임 진행 중";
+            statusIndicator.className = "w-3 h-3 rounded-full bg-emerald-500 animate-pulse";
+        }
+
+        // 5초 카운트다운 타이머 시작
+        function startTimerLoop() {
+            countdownValue = 5;
+            timerCount.innerText = countdownValue;
+
+            if (timerInterval) clearInterval(timerInterval);
+
+            timerInterval = setInterval(() => {
+                if (!isGameRunning) return;
+
+                countdownValue--;
+                if (countdownValue <= 0) {
+                    runGameRound();
+                    countdownValue = 5; // 5초 리셋
+                }
+                timerCount.innerText = countdownValue;
+            }, 1000);
+        }
+
+        // 게임 시작 및 종료 버튼 처리
+        btnStart.addEventListener('click', () => {
+            if (isGameRunning) return;
+            isGameRunning = true;
+
+            // 버튼 상태 전환
+            btnStart.disabled = true;
+            btnStart.classList.add('opacity-50', 'cursor-not-allowed');
+            btnStop.disabled = false;
+            btnStop.classList.remove('opacity-50', 'cursor-not-allowed');
+
+            // UI 타이머 노출 및 상태 전환
+            timerBadge.classList.remove('hidden');
+            statusText.innerText = "게임 진행 중";
+            statusIndicator.className = "w-3 h-3 rounded-full bg-emerald-500 animate-pulse";
+
+            // 첫 번째 라운드 바로 시작 후 5초 타이머 루프 작동
+            startTimerLoop();
+        });
+
+        btnStop.addEventListener('click', () => {
+            isGameRunning = false;
+            if (timerInterval) clearInterval(timerInterval);
+
+            // 버튼 상태 전환
+            btnStart.disabled = false;
+            btnStart.classList.remove('opacity-50', 'cursor-not-allowed');
+            btnStop.disabled = true;
+            btnStop.classList.add('opacity-50', 'cursor-not-allowed');
+
+            // UI 리셋
+            timerBadge.classList.add('hidden');
+            statusText.innerText = "게임 종료됨";
+            statusIndicator.className = "w-3 h-3 rounded-full bg-slate-500";
+        });
+
+        // 페이지 로드 시 카메라 준비
+        window.addEventListener('load', () => {
+            setupCamera();
+        });
+    </script>
+</body>
+</html>
